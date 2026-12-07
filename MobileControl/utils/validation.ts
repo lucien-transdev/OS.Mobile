@@ -115,7 +115,7 @@ export const parseInitialValue = (
       const match = countryList.find((c) => c.iso2 === parsed.country);
       // Use nationalNumber (digits only) so the trunk prefix (leading 0) is
       // never included — the dial code is already shown in the country selector.
-      const national = String(parsed.nationalNumber).replace(/^0+/, '');
+      const national = String(parsed.nationalNumber);
       return {
         country: match ?? defaultCountry,
         localNumber: national,
@@ -125,4 +125,22 @@ export const parseInitialValue = (
     // fall through
   }
   return { country: defaultCountry, localNumber: '' };
+};
+
+/**
+ * Numéro à afficher à droite de l'indicatif, sans préfixe national.
+ * Ex. "+33686497704" avec "+33" → "6 86 49 77 04".
+ * La mise en forme vient de libphonenumber (format international, pays par pays).
+ */
+export const formatForDisplay = (e164: string, dialCode: string): string => {
+  try {
+    const parsed = parsePhoneNumber(e164);
+    if (!parsed) return '';
+    const international = parsed.formatInternational(); // "+33 6 86 49 77 04"
+    return international.startsWith(dialCode)
+      ? international.slice(dialCode.length).trim()
+      : String(parsed.nationalNumber);
+  } catch {
+    return '';
+  }
 };

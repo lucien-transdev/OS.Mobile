@@ -3,9 +3,9 @@ import * as ReactDOM from 'react-dom';
 import { countries, Country } from '../utils/countries';
 import {
   validatePhone,
-  formatAsYouType,
   parseInitialValue,
   ValidationResult,
+  formatForDisplay,
 } from '../utils/validation';
 
 // Debounce helper — returns a cancel function
@@ -47,7 +47,7 @@ const MobileInput: React.FC<MobileInputProps> = ({
   const parsedInit = React.useMemo(() => parseInitialValue(initialValue, countries), []);
 
   const [selectedCountry, setSelectedCountry]   = React.useState<Country>(parsedInit.country);
-  const [localNumber, setLocalNumber]           = React.useState<string>(parsedInit.localNumber);
+  const [localNumber, setLocalNumber]           = React.useState<string>(parsedInit.localNumber ? formatForDisplay(initialValue, parsedInit.country.dialCode) || parsedInit.localNumber : '');
   const [isTouched, setIsTouched]               = React.useState<boolean>(false);
   const [validationResult, setValidationResult] = React.useState<ValidationResult | null>(null);
   const [isDropdownOpen, setIsDropdownOpen]     = React.useState<boolean>(false);
@@ -95,7 +95,7 @@ const MobileInput: React.FC<MobileInputProps> = ({
     if (!reparsed.localNumber) return;
 
     setSelectedCountry(reparsed.country);
-    setLocalNumber(reparsed.localNumber);
+    setLocalNumber(formatForDisplay(initialValue, reparsed.country.dialCode) || reparsed.localNumber);
 
     const result = validatePhone(
       reparsed.localNumber.replace(/\D/g, ''),
@@ -179,28 +179,38 @@ const MobileInput: React.FC<MobileInputProps> = ({
     });
   }, [disabled]);
 
+  // Envoie une valeur à Dynamics en notant qu'elle vient de nous,
+  // pour ignorer l'« écho » que Dynamics renvoie ensuite via updateView.
+  const emit = (value: string) => {
+    lastExternalValue.current = value;
+    onChange(value);
+  };
+
   const handleCountrySelect = (country: Country) => {
     setSelectedCountry(country);
     setIsDropdownOpen(false);
     setSearchQuery('');
     debouncedValidate.cancel();
-    const raw = localNumber.replace(/\D/g, '').replace(/^0+/, '');
+    const raw = localNumber.replace(/\D/g, '');
     if (isTouched && raw) {
       const result = validatePhone(raw, country.dialCode, country.iso2, country.name);
       setValidationResult(result);
       onValidationChange?.(result.isValid, result.errorMessage);
-      onChange(result.e164 || country.dialCode + raw);
+      emit(result.e164 || country.dialCode + raw);
     }
   };
 
-  // ── FAST path: zero libphonenumber-js work on every keystroke ─────────────
-  // We store raw digits immediately (instant re-render) and fire E.164 output.
-  // Formatting runs only on blur; validation is debounced so it doesn't compete
-  // with rapid input.
+  // ── FAST path: on every keystroke ─────────────────────────────────────────
+  // We store raw digits immediately (instant re-render) and send the E.164
+  // computed by libphonenumber-js (it decides whether a leading 0 is dropped,
+  // e.g. France, or kept, e.g. Italy). Display formatting runs only on blur;
+  // the error message is debounced so it doesn't compete with rapid input.
   const handleNumberChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const raw = e.target.value.replace(/\D/g, '').replace(/^0+/, '');
+    const raw = e.target.value.replace(/\D/g, '');
     setLocalNumber(raw);                                    // raw digits, no formatting
-    onChange(raw ? selectedCountry.dialCode + raw : '');   // E.164 output immediately
+    emit(raw
+      ? validatePhone(raw, selectedCountry.dialCode, selectedCountry.iso2, selectedCountry.name).e164
+      : '');
 
     if (isTouched) {
       // Debounce: wait for pause in typing before running libphonenumber-js
@@ -217,7 +227,7 @@ const MobileInput: React.FC<MobileInputProps> = ({
 
   // ── Strip formatting on focus so editing is clean ─────────────────────────
   const handleFocus = () => {
-    const raw = localNumber.replace(/\D/g, '').replace(/^0+/, '');
+    const raw = localNumber.replace(/\D/g, '');
     if (raw !== localNumber) setLocalNumber(raw);
   };
 
@@ -225,21 +235,20 @@ const MobileInput: React.FC<MobileInputProps> = ({
   const handleBlur = () => {
     debouncedValidate.cancel();
     setIsTouched(true);
-    const raw = localNumber.replace(/\D/g, '').replace(/^0+/, '');
+    const raw = localNumber.replace(/\D/g, '');
     if (!raw) {
       setLocalNumber('');
       setValidationResult(null);
       onValidationChange?.(false, null);
       return;
     }
-    // Format the display value once, on blur — no per-keystroke overhead
-    const formatted = formatAsYouType(raw, selectedCountry.iso2);
-    setLocalNumber(formatted);
-
     const result = validatePhone(raw, selectedCountry.dialCode, selectedCountry.iso2, selectedCountry.name);
+    // Numéro valide : affichage propre, sans préfixe national (ex. "6 86 49 77 04").
+    // Invalide : on laisse ce que l'utilisateur a tapé, pour qu'il puisse corriger.
+    setLocalNumber(result.isValid ? formatForDisplay(result.e164, selectedCountry.dialCode) : raw);
     setValidationResult(result);
     onValidationChange?.(result.isValid, result.errorMessage);
-    onChange(result.e164 || selectedCountry.dialCode + raw);
+    emit(result.e164 || selectedCountry.dialCode + raw);
   };
 
   const dropdownPanel = isDropdownOpen
