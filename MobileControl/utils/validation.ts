@@ -1,5 +1,5 @@
 import {
-  parsePhoneNumber,
+  parsePhoneNumberWithError,
   isValidPhoneNumber,
   AsYouType,
   getExampleNumber,
@@ -9,14 +9,75 @@ import {
 } from 'libphonenumber-js';
 import examples from 'libphonenumber-js/examples.mobile.json';
 import { Country } from './countries';
+import { DEFAULT_STRINGS, formatString } from './strings';
+
+/**
+ * Raison pour laquelle un numéro est refusé.
+ * Le composant traduit ce code avec le .resx (voir strings.ts → ERROR_KEYS).
+ */
+export type PhoneErrorCode =
+  | 'REQUIRED'
+  | 'TOO_SHORT'
+  | 'TOO_LONG'
+  | 'INVALID'
+  | 'NOT_A_NUMBER'
+  | 'INVALID_COUNTRY';
 
 export interface ValidationResult {
   isValid: boolean;
   formattedNational: string;
   formattedInternational: string;
   e164: string;
+  /** null si le numéro est valide. */
+  errorCode: PhoneErrorCode | null;
+  /** Message en anglais (gardé pour les tests et le mode hors Dynamics). */
   errorMessage: string | null;
 }
+
+/** Message anglais correspondant à un code (textes de strings.ts). */
+export const englishMessage = (code: PhoneErrorCode, countryLabel = ''): string => {
+  switch (code) {
+    case 'REQUIRED':        return DEFAULT_STRINGS.PhoneValidation_Required;
+    case 'TOO_SHORT':       return DEFAULT_STRINGS.PhoneValidation_TooShort;
+    case 'TOO_LONG':        return DEFAULT_STRINGS.PhoneValidation_TooLong;
+    case 'NOT_A_NUMBER':    return DEFAULT_STRINGS.PhoneValidation_NotANumber;
+    case 'INVALID_COUNTRY': return DEFAULT_STRINGS.PhoneValidation_InvalidCountry;
+    case 'INVALID':
+    default:
+      return countryLabel
+        ? formatString(DEFAULT_STRINGS.PhoneValidation_Invalid, [countryLabel])
+        : 'Invalid phone number';
+  }
+};
+
+/**
+ * Traduit une erreur de libphonenumber (message = 'TOO_SHORT', 'NOT_A_NUMBER'…)
+ * ou un résultat de validatePhoneNumberLength en notre code d'erreur.
+ */
+export const toErrorCode = (reason: unknown): PhoneErrorCode => {
+  const text = reason instanceof Error ? reason.message : String(reason ?? '');
+  switch (text) {
+    case 'TOO_SHORT':       return 'TOO_SHORT';
+    case 'TOO_LONG':        return 'TOO_LONG';
+    case 'NOT_A_NUMBER':    return 'NOT_A_NUMBER';
+    case 'INVALID_COUNTRY': return 'INVALID_COUNTRY';
+    default:                return 'INVALID';   // INVALID_LENGTH, erreur inconnue…
+  }
+};
+
+const failure = (
+  code: PhoneErrorCode,
+  digits: string,
+  fullNumber: string,
+  countryLabel?: string
+): ValidationResult => ({
+  isValid: false,
+  formattedNational: digits,
+  formattedInternational: fullNumber,
+  e164: fullNumber,
+  errorCode: code,
+  errorMessage: englishMessage(code, countryLabel),
+});
 
 export const validatePhone = (
   localNumber: string,
@@ -25,69 +86,45 @@ export const validatePhone = (
   countryName?: string
 ): ValidationResult => {
   const digits = localNumber.replace(/\D/g, '');
+  const label = countryName ?? iso2;
 
   if (!digits) {
-    return {
-      isValid: false,
-      formattedNational: '',
-      formattedInternational: '',
-      e164: '',
-      errorMessage: 'Phone number is required',
-    };
+    return { ...failure('REQUIRED', '', '', label), e164: '' };
   }
 
   const fullNumber = dialCode + digits;
 
   try {
+    // validatePhoneNumberLength renvoie undefined si la longueur est bonne,
+    // sinon TOO_SHORT, TOO_LONG, INVALID_LENGTH, NOT_A_NUMBER ou INVALID_COUNTRY.
     const lengthResult = validatePhoneNumberLength(fullNumber, iso2 as CountryCode);
-    if (lengthResult === 'TOO_SHORT') {
-      return {
-        isValid: false,
-        formattedNational: digits,
-        formattedInternational: fullNumber,
-        e164: fullNumber,
-        errorMessage: 'Phone number is too short',
-      };
-    }
-    if (lengthResult === 'TOO_LONG') {
-      return {
-        isValid: false,
-        formattedNational: digits,
-        formattedInternational: fullNumber,
-        e164: fullNumber,
-        errorMessage: 'Phone number is too long',
-      };
+    if (lengthResult && lengthResult !== 'INVALID_LENGTH') {
+      return failure(toErrorCode(lengthResult), digits, fullNumber, label);
     }
 
     const isValid = isValidPhoneNumber(fullNumber, iso2 as CountryCode);
-    const parsed = parsePhoneNumber(fullNumber, iso2 as CountryCode);
-    const label = countryName ?? iso2;
+    const parsed = parsePhoneNumberWithError(fullNumber, iso2 as CountryCode);
 
     return {
       isValid,
       formattedNational: parsed?.formatNational() ?? digits,
       formattedInternational: parsed?.formatInternational() ?? fullNumber,
       e164: parsed?.format('E.164') ?? fullNumber,
-      errorMessage: isValid ? null : `Invalid ${label} phone number`,
+      errorCode: isValid ? null : 'INVALID',
+      errorMessage: isValid ? null : englishMessage('INVALID', label),
     };
-  } catch {
-    return {
-      isValid: false,
-      formattedNational: digits,
-      formattedInternational: fullNumber,
-      e164: fullNumber,
-      errorMessage: 'Invalid phone number',
-    };
+  } catch (e) {
+    return failure(toErrorCode(e), digits, fullNumber, label);
   }
 };
 
-export const getPlaceholderForCountry = (iso2: string): string => {
+export const getPlaceholderForCountry = (iso2: string, fallback = 'Enter phone number'): string => {
   try {
-    if (!isSupportedCountry(iso2 as CountryCode)) return 'Enter phone number';
+    if (!isSupportedCountry(iso2 as CountryCode)) return fallback;
     const example = getExampleNumber(iso2 as CountryCode, examples as never);
-    return example?.formatNational() ?? 'Enter phone number';
+    return example?.formatNational() ?? fallback;
   } catch {
-    return 'Enter phone number';
+    return fallback;
   }
 };
 
@@ -101,30 +138,74 @@ export const formatAsYouType = (input: string, iso2: string): string => {
   }
 };
 
-export const parseInitialValue = (
-  value: string,
-  countryList: Country[]
-): { country: Country; localNumber: string } => {
+/** Résultat de la relecture d'une valeur stockée en base. */
+export interface InitialValue {
+  /** Pays à afficher dans le sélecteur. */
+  country: Country;
+  /** Numéro national (chiffres) à droite de l'indicatif ; '' si vide ou illisible. */
+  localNumber: string;
+  /** Numéro complet E.164 reconstruit ; '' si vide ou illisible. */
+  e164: string;
+  /** Valeur telle qu'elle est en base (sans espaces autour). */
+  rawValue: string;
+  /** false si la base contient quelque chose qu'on n'a pas su découper. */
+  isReadable: boolean;
+  /** Raison, si la valeur est illisible. */
+  errorCode: PhoneErrorCode | null;
+}
+
+/**
+ * Relit la valeur stockée en base, quel que soit son format :
+ *  - avec "+"  ("+33612345678")         → pays déduit de l'indicatif ;
+ *  - sans "+"  ("06 12 34 56 78", "0033…") → lue avec le pays par défaut (1er de la liste, France) ;
+ *  - illisible ("abc", indicatif inconnu…) → isReadable = false, on garde rawValue
+ *    pour l'afficher telle quelle, avec la raison dans errorCode.
+ * Une valeur non vide en base ne donne donc JAMAIS un champ vide.
+ */
+export const parseInitialValue = (value: string, countryList: Country[]): InitialValue => {
   const defaultCountry = countryList[0];
-  if (!value || value.trim() === '') {
-    return { country: defaultCountry, localNumber: '' };
+  const rawValue = (value ?? '').trim();
+
+  if (!rawValue) {
+    return { country: defaultCountry, localNumber: '', e164: '', rawValue: '', isReadable: true, errorCode: null };
   }
+
+  const unreadable = (code: PhoneErrorCode): InitialValue => ({
+    country: defaultCountry,
+    localNumber: '',
+    e164: '',
+    rawValue,
+    isReadable: false,
+    errorCode: code,
+  });
+
   try {
-    const parsed = parsePhoneNumber(value);
-    if (parsed) {
-      const match = countryList.find((c) => c.iso2 === parsed.country);
-      // Use nationalNumber (digits only) so the trunk prefix (leading 0) is
-      // never included — the dial code is already shown in the country selector.
-      const national = String(parsed.nationalNumber);
-      return {
-        country: match ?? defaultCountry,
-        localNumber: national,
-      };
-    }
-  } catch {
-    // fall through
+    const hasPlus = rawValue.startsWith('+');
+    const parsed = parsePhoneNumberWithError(
+      rawValue,
+      hasPlus ? undefined : (defaultCountry.iso2 as CountryCode)
+    );
+    const dialCode = '+' + parsed.countryCallingCode;
+    // 1) le pays exact trouvé par libphonenumber (ex. Canada pour +1 6…),
+    // 2) sinon le 1er pays de la liste qui a cet indicatif (ex. USA pour +1).
+    const match =
+      countryList.find((c) => c.iso2 === parsed.country && c.dialCode === dialCode) ??
+      countryList.find((c) => c.dialCode === dialCode);
+    if (!match) return unreadable('INVALID_COUNTRY');
+
+    return {
+      country: match,
+      // nationalNumber ne contient pas le 0 national (France) mais garde le 0
+      // quand il fait partie du numéro (Italie).
+      localNumber: String(parsed.nationalNumber),
+      e164: parsed.number,
+      rawValue,
+      isReadable: true,
+      errorCode: null,
+    };
+  } catch (e) {
+    return unreadable(toErrorCode(e));
   }
-  return { country: defaultCountry, localNumber: '' };
 };
 
 /**
@@ -134,7 +215,7 @@ export const parseInitialValue = (
  */
 export const formatForDisplay = (e164: string, dialCode: string): string => {
   try {
-    const parsed = parsePhoneNumber(e164);
+    const parsed = parsePhoneNumberWithError(e164);
     if (!parsed) return '';
     const international = parsed.formatInternational(); // "+33 6 86 49 77 04"
     return international.startsWith(dialCode)

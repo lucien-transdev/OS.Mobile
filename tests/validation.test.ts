@@ -12,6 +12,8 @@ import examples from "libphonenumber-js/examples.mobile.json";
 import {
   validatePhone,
   parseInitialValue,
+  toErrorCode,
+  englishMessage,
   formatAsYouType,
   getPlaceholderForCountry,
   formatForDisplay,
@@ -84,6 +86,7 @@ describe("validatePhone : mobile valide dans chaque pays", () => {
     const r = validatePhone(saisieLocale(c), c.dialCode, c.iso2, c.name);
 
     expect(r.isValid).toBe(true);
+    expect(r.errorCode).toBeNull();
     expect(r.errorMessage).toBeNull();
     expect(r.e164).toBe(attendu);
     expect(r.e164).toMatch(E164);
@@ -116,6 +119,7 @@ describe("validatePhone : erreurs", () => {
       const r = validatePhone(saisie, c.dialCode, c.iso2, c.name);
       expect(r.isValid).toBe(false);
       expect(r.e164).toBe("");
+      expect(r.errorCode).toBe("REQUIRED");
       expect(r.errorMessage).toBe("Phone number is required");
     }
   });
@@ -124,6 +128,7 @@ describe("validatePhone : erreurs", () => {
     const c = pays(iso2);
     const r = validatePhone(saisieLocale(c).slice(0, 3), c.dialCode, c.iso2, c.name);
     expect(r.isValid).toBe(false);
+    expect(r.errorCode).toBe("TOO_SHORT");
     expect(r.errorMessage).toBe("Phone number is too short");
   });
 
@@ -131,7 +136,26 @@ describe("validatePhone : erreurs", () => {
     const c = pays(iso2);
     const r = validatePhone(saisieLocale(c) + "123456789", c.dialCode, c.iso2, c.name);
     expect(r.isValid).toBe(false);
+    expect(r.errorCode).toBe("TOO_LONG");
     expect(r.errorMessage).toBe("Phone number is too long");
+  });
+
+  test("indicatif inconnu (+999) → INVALID_COUNTRY", () => {
+    const r = validatePhone("612345678", "+999", "FR", "France");
+    expect(r.isValid).toBe(false);
+    expect(r.errorCode).toBe("INVALID_COUNTRY");
+    expect(r.errorMessage).toBe("Unknown country calling code");
+  });
+
+  // Le message anglais doit toujours correspondre au code (même source : strings.ts).
+  test.each(echantillon)("%s : errorMessage = englishMessage(errorCode)", (iso2) => {
+    const c = pays(iso2);
+    for (const saisie of ["", "123", saisieLocale(c) + "123456789", "0234567890"]) {
+      const r = validatePhone(saisie, c.dialCode, c.iso2, c.name);
+      if (r.isValid) continue;
+      expect(r.errorCode).not.toBeNull();
+      expect(r.errorMessage).toBe(englishMessage(r.errorCode!, c.name));
+    }
   });
 
   // Bonne longueur, mais impossible : en Amérique du Nord (+1),
@@ -140,7 +164,21 @@ describe("validatePhone : erreurs", () => {
     const c = pays(iso2);
     const r = validatePhone("0234567890", c.dialCode, c.iso2, c.name);
     expect(r.isValid).toBe(false);
+    expect(r.errorCode).toBe("INVALID");
     expect(r.errorMessage).toBe(`Invalid ${c.name} phone number`);
+  });
+
+  // toErrorCode traduit les erreurs de libphonenumber en nos codes.
+  test.each([
+    ["TOO_SHORT", "TOO_SHORT"],
+    ["TOO_LONG", "TOO_LONG"],
+    ["NOT_A_NUMBER", "NOT_A_NUMBER"],
+    ["INVALID_COUNTRY", "INVALID_COUNTRY"],
+    ["INVALID_LENGTH", "INVALID"],
+    ["n'importe quoi", "INVALID"],
+  ])("toErrorCode(%p) → %p", (raison, attendu) => {
+    expect(toErrorCode(raison)).toBe(attendu);
+    expect(toErrorCode(new Error(raison))).toBe(attendu);
   });
 
   test("le même numéro donne un E.164 différent selon le pays choisi", () => {
@@ -212,22 +250,66 @@ describe("parseInitialValue : relecture", () => {
     expect(relu.country.iso2).toBe(iso2);
   });
 
-  test("valeur vide → pays par défaut (1er de la liste), numéro vide", () => {
+  test("valeur vide → pays par défaut (1er de la liste), numéro vide, pas d'erreur", () => {
     for (const valeur of ["", "   "]) {
       const r = parseInitialValue(valeur, countries);
       expect(r.country).toBe(countries[0]);
       expect(r.localNumber).toBe("");
+      expect(r.rawValue).toBe("");
+      expect(r.isReadable).toBe(true);
+      expect(r.errorCode).toBeNull();
     }
   });
 
-  // ⚠️ LIMITATION CONNUE : un numéro stocké sans "+" n'est pas relu.
-  // Le champ s'affiche vide. Il faudra migrer les données en E.164 avant la prod.
-  test.each(["06 12 34 56 78", "0612345678", "0033612345678"])(
-    "ancien format %p → non relu (champ vide)",
+  // Numéros stockés SANS "+" (import Excel, formulaire web…) :
+  // relus avec le pays par défaut (France) — cas RG_09 de la spec.
+  test.each(["06 12 34 56 78", "0612345678", "0033612345678", "  +33612345678  "])(
+    "%p → relu en France, +33612345678",
     (valeur) => {
       const r = parseInitialValue(valeur, countries);
-      expect(r.country).toBe(countries[0]);
-      expect(r.localNumber).toBe("");
+      expect(r.isReadable).toBe(true);
+      expect(r.errorCode).toBeNull();
+      expect(r.country.iso2).toBe("FR");
+      expect(r.localNumber).toBe("612345678");
+      expect(r.e164).toBe("+33612345678");
+      expect(r.rawValue).toBe(valeur.trim());
+    }
+  );
+
+  // Valeurs illisibles : on garde la valeur brute et la raison.
+  test("\"abc\" → illisible, valeur brute gardée, NOT_A_NUMBER", () => {
+    const r = parseInitialValue("abc", countries);
+    expect(r.isReadable).toBe(false);
+    expect(r.rawValue).toBe("abc");
+    expect(r.errorCode).toBe("NOT_A_NUMBER");
+    expect(r.country).toBe(countries[0]);
+    expect(r.localNumber).toBe("");
+    expect(r.e164).toBe("");
+  });
+
+  test("\"+999123456\" (indicatif inconnu) → illisible, INVALID_COUNTRY", () => {
+    const r = parseInitialValue("+999123456", countries);
+    expect(r.isReadable).toBe(false);
+    expect(r.rawValue).toBe("+999123456");
+    expect(r.errorCode).toBe("INVALID_COUNTRY");
+  });
+
+  // Règle d'or : si la base contient quelque chose, on ne renvoie JAMAIS « rien ».
+  // Soit la valeur est illisible (et la valeur brute est gardée),
+  // soit elle est lue et la revalidation dit si elle est valide ou non.
+  test.each(["abc", "06 12", "+999123456", "+33 6", "0612345678999999", "Tel: 06"])(
+    "%p → jamais un champ vide, et jamais considéré comme valide",
+    (valeur) => {
+      const r = parseInitialValue(valeur, countries);
+      expect(r.rawValue).toBe(valeur);
+      if (r.isReadable) {
+        expect(r.localNumber).not.toBe("");
+        const revalide = validatePhone(r.localNumber, r.country.dialCode, r.country.iso2, r.country.name);
+        expect(revalide.isValid).toBe(false);
+        expect(revalide.errorCode).not.toBeNull();
+      } else {
+        expect(r.errorCode).not.toBeNull();
+      }
     }
   );
 });
