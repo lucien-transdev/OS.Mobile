@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+
+  <data name="MobileControl" xml:space="preserve">
+    <value>Téléphone mobile (international)</value>
+  </data>
+  <data name="MobileControl_Desc" xml:space="preserve">
+    <value>Saisie d'un numéro de téléphone international, enregistré au format E.164</value>
+  </data>
+  <data name="Phone_Value" xml:space="preserve">
+    <value>Numéro de téléphone</value>
+  </data>
+  <data name="Phone_Value_Desc" xml:space="preserve">
+    <value>Champ téléphone lié au composant</value>
+  </data>
+  <data name="PhoneValidation_Required" xml:space="preserve">
+    <value>Le numéro de téléphone est obligatoire</value>
+  </data>
+  <data name="PhoneValidation_TooShort" xml:space="preserve">
+    <value>Le numéro de téléphone est trop court</value>
+  </data>
+  <data name="PhoneValidation_TooLong" xml:space="preserve">
+    <value>Le numéro de téléphone est trop long</value>
+  </data>
+  <data name="PhoneValidation_Invalid" xml:space="preserve">
+    <value>Numéro de téléphone invalide pour le pays : {0}</value>
+  </data>
+  <data name="PhoneValidation_NotANumber" xml:space="preserve">
+    <value>Ce n'est pas un numéro de téléphone valide</value>
+  </data>
+  <data name="PhoneValidation_InvalidCountry" xml:space="preserve">
+    <value>Indicatif de pays inconnu</value>
+  </data>
+  <data name="PhoneInput_Placeholder" xml:space="preserve">
+    <value>Saisir un numéro de téléphone</value>
+  </data>
+  <data name="PhoneInput_SearchCountry" xml:space="preserve">
+    <value>Rechercher un pays...</value>
+  </data>
+  <data name="PhoneInput_NoResults" xml:space="preserve">
+    <value>Aucun résultat</value>
+  </data>
+</root>

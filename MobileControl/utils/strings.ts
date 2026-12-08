@@ -39,7 +39,7 @@ export const ERROR_KEYS: Record<PhoneErrorCode, StringKey> = {
 };
 
 /** Remplace {0}, {1}… par les arguments. */
-export const formatString = (text: string, args: string[]): string =>
+export const fillPlaceholders = (text: string, args: string[]): string =>
   text.replace(/\{(\d+)\}/g, (match, i: string) => args[Number(i)] ?? match);
 
 /**
@@ -56,7 +56,7 @@ export const makeTranslator = (getString?: (key: string) => string | undefined |
       text = undefined;
     }
     if (!text || text === key) text = DEFAULT_STRINGS[key];
-    return formatString(text, args);
+    return fillPlaceholders(text, args);
   };
 
 /** Traducteur anglais, utilisé hors Dynamics (tests, npm start). */

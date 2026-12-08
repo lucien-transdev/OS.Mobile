@@ -9,7 +9,7 @@ import {
 } from 'libphonenumber-js';
 import examples from 'libphonenumber-js/examples.mobile.json';
 import { Country } from './countries';
-import { DEFAULT_STRINGS, formatString } from './strings';
+import { DEFAULT_STRINGS, fillPlaceholders } from './strings';
 
 /**
  * Raison pour laquelle un numéro est refusé.
@@ -45,7 +45,7 @@ export const englishMessage = (code: PhoneErrorCode, countryLabel = ''): string 
     case 'INVALID':
     default:
       return countryLabel
-        ? formatString(DEFAULT_STRINGS.PhoneValidation_Invalid, [countryLabel])
+        ? fillPlaceholders(DEFAULT_STRINGS.PhoneValidation_Invalid, [countryLabel])
         : 'Invalid phone number';
   }
 };

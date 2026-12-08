@@ -7,6 +7,8 @@ import {
   ValidationResult,
   formatForDisplay,
 } from '../utils/validation';
+import { englishTranslator, ERROR_KEYS, makeCountryNamer } from '../utils/strings';
+import type { Translate } from '../utils/strings';
 
 // Debounce helper — returns a cancel function
 function debounce<T extends (...args: Parameters<T>) => void>(fn: T, ms: number) {
@@ -36,6 +38,10 @@ export interface MobileInputProps {
   disabled: boolean;
   onChange: (e164Value: string) => void;
   onValidationChange?: (isValid: boolean, errorMessage: string | null) => void;
+  /** Fonction de traduction (textes des .resx). */
+  t?: Translate;
+  /** Langue de l'utilisateur, ex. "fr" (pour les noms de pays). */
+  locale?: string;
 }
 
 const MobileInput: React.FC<MobileInputProps> = ({
@@ -43,8 +49,14 @@ const MobileInput: React.FC<MobileInputProps> = ({
   disabled,
   onChange,
   onValidationChange,
+  t = englishTranslator,
+  locale = 'en',
 }) => {
   const parsedInit = React.useMemo(() => parseInitialValue(initialValue, countries), []);
+  
+  // Noms des pays dans la langue de l'utilisateur (ex. "Allemagne" en français).
+  const countryNamer = React.useMemo(() => makeCountryNamer(locale), [locale]);
+  const nameOf = (c: Country): string => countryNamer(c.iso2, c.name);
 
   const [selectedCountry, setSelectedCountry]   = React.useState<Country>(parsedInit.country);
   const [localNumber, setLocalNumber]           = React.useState<string>(parsedInit.localNumber ? formatForDisplay(initialValue, parsedInit.country.dialCode) || parsedInit.localNumber : '');
@@ -157,9 +169,12 @@ const MobileInput: React.FC<MobileInputProps> = ({
     const q = searchQuery.toLowerCase().trim();
     if (!q) return countries;
     return countries.filter(
-      (c) => c.name.toLowerCase().includes(q) || c.dialCode.includes(q)
-    ) || [];
-  }, [searchQuery]);
+      (c) =>
+        nameOf(c).toLowerCase().includes(q) ||
+        c.name.toLowerCase().includes(q) ||
+        c.dialCode.includes(q)
+    );
+  }, [searchQuery, countryNamer]);
 
   const containerClass = React.useMemo(() => {
     const cls = ['mobile-input-container'];
@@ -258,14 +273,14 @@ const MobileInput: React.FC<MobileInputProps> = ({
             ref={searchRef}
             type="text"
             className="country-search"
-            placeholder="Search country..."
+            placeholder={t('PhoneInput_SearchCountry')}
             value={searchQuery}
             onChange={(e: React.ChangeEvent<HTMLInputElement>) => setSearchQuery(e.target.value)}
             onMouseDown={(e: React.MouseEvent) => e.stopPropagation()}
           />
           <ul className="country-list" role="listbox">
             {filteredCountries.length === 0 ? (
-              <li className="country-list-empty">No results</li>
+              <li className="country-list-empty">{t('PhoneInput_NoResults')}</li>
             ) : (
               filteredCountries.map((country: Country) => {
                 const isSelected = country.iso2 === selectedCountry.iso2;
@@ -281,9 +296,9 @@ const MobileInput: React.FC<MobileInputProps> = ({
                       handleCountrySelect(country);
                     }}
                   >
-                    <CountryFlag iso2={country.iso2} name={country.name} className="country-flag" />
+                    <CountryFlag iso2={country.iso2} name={nameOf(country)} className="country-flag" />
                     <span className="country-dial-code">{country.dialCode}</span>
-                    <span className="country-name">{country.name}</span>
+                    <span className="country-name">{nameOf(country)}</span>
                   </li>
                 );
               })
@@ -308,7 +323,7 @@ const MobileInput: React.FC<MobileInputProps> = ({
             aria-haspopup="listbox"
             aria-expanded={isDropdownOpen}
           >
-            <CountryFlag iso2={selectedCountry.iso2} name={selectedCountry.name} className="country-flag" />
+            <CountryFlag iso2={selectedCountry.iso2} name={nameOf(selectedCountry)} className="country-flag" />
             <span className="country-dial">{selectedCountry.dialCode}</span>
             <span className="dropdown-arrow">▾</span>
           </button>
@@ -328,9 +343,9 @@ const MobileInput: React.FC<MobileInputProps> = ({
 
       {dropdownPanel}
 
-      {isTouched && validationResult && !validationResult.isValid && (
+      {isTouched && validationResult && !validationResult.isValid && validationResult.errorCode && (
         <div className="phone-error-message" role="alert">
-          ⚠ {validationResult.errorMessage}
+          ⚠ {t(ERROR_KEYS[validationResult.errorCode], nameOf(selectedCountry))}
         </div>
       )}
       {isTouched && validationResult?.isValid && (

@@ -2,6 +2,7 @@ import { IInputs, IOutputs } from "./generated/ManifestTypes";
 import * as React from "react";
 import * as ReactDOM from "react-dom";
 import MobileInput from "./components/MobileInput";
+import { makeTranslator, lcidToLocale } from "./utils/strings";
 
 // PCF runtime exposes setNotification/clearNotification but the published
 // @types/powerapps-component-framework omits them — augment locally.
@@ -51,10 +52,14 @@ export class MobileControl implements ComponentFramework.StandardControl<IInputs
     private _renderControl(context: ComponentFramework.Context<IInputs>): void {
         const disabled     = context.mode.isControlDisabled;
         const initialValue = context.parameters.phoneValue.raw ?? "";
+        const t      = makeTranslator((key) => context.resources.getString(key));
+        const locale = lcidToLocale(context.userSettings.languageId);
 
         const element = React.createElement(MobileInput, {
             initialValue,
             disabled,
+            t,
+            locale,
             onChange: (value: string) => {
                 this._currentValue = value;
                 this._notifyOutputChanged();
