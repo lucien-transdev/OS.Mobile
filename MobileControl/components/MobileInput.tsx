@@ -4,6 +4,8 @@ import { countries, Country } from '../utils/countries';
 import {
   validatePhone,
   parseInitialValue,
+  validateInitialValue,
+  displayInitialValue,
   ValidationResult,
   formatForDisplay,
 } from '../utils/validation';
@@ -53,15 +55,16 @@ const MobileInput: React.FC<MobileInputProps> = ({
   locale = 'en',
 }) => {
   const parsedInit = React.useMemo(() => parseInitialValue(initialValue, countries), []);
+  const initialResult = React.useMemo(() => validateInitialValue(parsedInit), [])
   
   // Noms des pays dans la langue de l'utilisateur (ex. "Allemagne" en français).
   const countryNamer = React.useMemo(() => makeCountryNamer(locale), [locale]);
   const nameOf = (c: Country): string => countryNamer(c.iso2, c.name);
 
   const [selectedCountry, setSelectedCountry]   = React.useState<Country>(parsedInit.country);
-  const [localNumber, setLocalNumber]           = React.useState<string>(parsedInit.localNumber ? formatForDisplay(initialValue, parsedInit.country.dialCode) || parsedInit.localNumber : '');
-  const [isTouched, setIsTouched]               = React.useState<boolean>(false);
-  const [validationResult, setValidationResult] = React.useState<ValidationResult | null>(null);
+  const [localNumber, setLocalNumber]           = React.useState<string>(displayInitialValue(parsedInit));
+  const [isTouched, setIsTouched]               = React.useState<boolean>(initialResult?.isValid === false);
+  const [validationResult, setValidationResult] = React.useState<ValidationResult | null>(initialResult);
   const [isDropdownOpen, setIsDropdownOpen]     = React.useState<boolean>(false);
   const [searchQuery, setSearchQuery]           = React.useState<string>('');
   const [panelStyle, setPanelStyle]             = React.useState<React.CSSProperties>({});
@@ -71,6 +74,7 @@ const MobileInput: React.FC<MobileInputProps> = ({
   const searchRef         = React.useRef<HTMLInputElement>(null);
   const selectedItemRef   = React.useRef<HTMLLIElement>(null);
   const lastExternalValue = React.useRef<string>(initialValue);
+  const valueBeforeFocus  = React.useRef<string>('');   // affichage au moment du clic dans le champ
 
   // Debounced validator — only runs 350ms after the user pauses typing.
   // Defined as a stable ref so it isn't recreated on every render.
@@ -85,38 +89,23 @@ const MobileInput: React.FC<MobileInputProps> = ({
     }, 350)
   ).current;
 
-  // ── Sync state when PCF updateView delivers a new external value ──────────
-  // (e.g. data loaded via migration, form prefill, or record refresh)
+  // ── Nouvelle valeur envoyée par Dynamics (rafraîchissement, script…) ──────
+  // Même traitement qu'à l'ouverture : on relit, on affiche, on valide.
+  // Aucun emit : la fiche ne doit pas devenir « modifiée ».
   React.useEffect(() => {
-    // Ignore echoes of values we already processed
+    // ① Écho de notre propre emit → rien à faire
     if (initialValue === lastExternalValue.current) return;
     lastExternalValue.current = initialValue;
 
-    if (!initialValue) {
-      setSelectedCountry(countries[0]);
-      setLocalNumber('');
-      setValidationResult(null);
-      onValidationChange?.(false, null);
-      return;
-    }
+    // ② Relire la valeur, puis calculer la validation
+    const init = parseInitialValue(initialValue, countries);
+    const result = validateInitialValue(init);
 
-    const reparsed = parseInitialValue(initialValue, countries);
-    // parseInitialValue returns localNumber='' when the value can't be fully
-    // parsed (e.g. a partial number echoed back while user is still typing).
-    // Only sync state for complete, parseable numbers.
-    if (!reparsed.localNumber) return;
-
-    setSelectedCountry(reparsed.country);
-    setLocalNumber(formatForDisplay(initialValue, reparsed.country.dialCode) || reparsed.localNumber);
-
-    const result = validatePhone(
-      reparsed.localNumber.replace(/\D/g, ''),
-      reparsed.country.dialCode,
-      reparsed.country.iso2,
-      reparsed.country.name
-    );
+    // ③ Mettre à jour les 4 states
+    setSelectedCountry(init.country);
+    setLocalNumber(displayInitialValue(init));
     setValidationResult(result);
-    onValidationChange?.(result.isValid, result.errorMessage);
+    setIsTouched(result?.isValid === false);
   }, [initialValue]);
 
   // ── Portal position ───────────────────────────────────────────────────────
@@ -240,15 +229,22 @@ const MobileInput: React.FC<MobileInputProps> = ({
     }
   };
 
-  // ── Strip formatting on focus so editing is clean ─────────────────────────
+  // ── Clic dans le champ : on note l'affichage, puis on retire les espaces ─
+  // (on ne retire QUE les espaces : "abc" doit rester "abc")
   const handleFocus = () => {
-    const raw = localNumber.replace(/\D/g, '');
-    if (raw !== localNumber) setLocalNumber(raw);
+    valueBeforeFocus.current = localNumber;
+    const sansEspaces = localNumber.replace(/\s/g, '');
+    if (sansEspaces !== localNumber) setLocalNumber(sansEspaces);
   };
 
-  // ── SLOW path: format display + full validation on blur ───────────────────
+  // ── Sortie du champ : mise en forme + validation complète ─────────────────
   const handleBlur = () => {
     debouncedValidate.cancel();
+    // Rien n'a changé depuis le clic → on remet l'affichage d'avant, sans rien envoyer
+    if (localNumber === valueBeforeFocus.current.replace(/\s/g, '')) {
+      setLocalNumber(valueBeforeFocus.current);
+      return;
+    }
     setIsTouched(true);
     const raw = localNumber.replace(/\D/g, '');
     if (!raw) {
@@ -263,7 +259,7 @@ const MobileInput: React.FC<MobileInputProps> = ({
     setLocalNumber(result.isValid ? formatForDisplay(result.e164, selectedCountry.dialCode) : raw);
     setValidationResult(result);
     onValidationChange?.(result.isValid, result.errorMessage);
-    emit(result.e164 || selectedCountry.dialCode + raw);
+    // Pas d'emit ici : handleNumberChange a déjà envoyé la valeur à chaque touche.
   };
 
   const dropdownPanel = isDropdownOpen

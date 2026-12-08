@@ -4,15 +4,6 @@ import * as ReactDOM from "react-dom";
 import MobileInput from "./components/MobileInput";
 import { makeTranslator, lcidToLocale } from "./utils/strings";
 
-// PCF runtime exposes setNotification/clearNotification but the published
-// @types/powerapps-component-framework omits them — augment locally.
-interface PCFUtility extends ComponentFramework.Utility {
-    setNotification(message: string, notificationId: string): boolean;
-    clearNotification(notificationId?: string): boolean;
-}
-
-const NOTIFICATION_ID = "os-mobile-invalid";
-
 export class MobileControl implements ComponentFramework.StandardControl<IInputs, IOutputs> {
     private _container: HTMLDivElement;
     private _notifyOutputChanged: () => void;
@@ -44,8 +35,6 @@ export class MobileControl implements ComponentFramework.StandardControl<IInputs
     }
 
     public destroy(): void {
-        // Clear any pending notification so it doesn't linger after control unmounts
-        (this._context.utils as PCFUtility).clearNotification(NOTIFICATION_ID);
         ReactDOM.unmountComponentAtNode(this._container);
     }
 
@@ -63,19 +52,6 @@ export class MobileControl implements ComponentFramework.StandardControl<IInputs
             onChange: (value: string) => {
                 this._currentValue = value;
                 this._notifyOutputChanged();
-            },
-            // ── Block form save when number is present but invalid ──────────
-            onValidationChange: (isValid: boolean, errorMessage: string | null) => {
-                if (!this._currentValue || isValid) {
-                    // Empty field → PCF handles required; valid → clear any error
-                    (this._context.utils as PCFUtility).clearNotification(NOTIFICATION_ID);
-                } else {
-                    // Number is present but invalid — show error and block save
-                    (this._context.utils as PCFUtility).setNotification(
-                        errorMessage ?? "Invalid phone number. Please enter a valid number.",
-                        NOTIFICATION_ID
-                    );
-                }
             },
         });
 

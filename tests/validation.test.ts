@@ -11,7 +11,9 @@ import { getExampleNumber, isSupportedCountry, CountryCode } from "libphonenumbe
 import examples from "libphonenumber-js/examples.mobile.json";
 import {
   validatePhone,
+  validateInitialValue,
   parseInitialValue,
+  displayInitialValue,
   toErrorCode,
   englishMessage,
   formatAsYouType,
@@ -370,5 +372,55 @@ describe("formatForDisplay : affichage à droite de l'indicatif", () => {
 
   test.each(["", "abc", "+33"])("valeur inutilisable %p → texte vide", (v) => {
     expect(formatForDisplay(v, "+33")).toBe("");
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// validateInitialValue : validation de la valeur chargée à l'ouverture
+// ─────────────────────────────────────────────────────────────────────────────
+describe("validateInitialValue", () => {
+  test("numéro valide en base → valide, pas d'erreur", () => {
+    const r = validateInitialValue(parseInitialValue("+33612345678", countries));
+    expect(r?.isValid).toBe(true);
+    expect(r?.errorCode).toBeNull();
+  });
+
+  test("base vide → null (rien à afficher)", () => {
+    // À toi : avec la valeur ""
+    const r = validateInitialValue(parseInitialValue("", countries));
+    expect(r).toBeNull();
+  });
+
+  test("valeur illisible \"abc\" → invalide, NOT_A_NUMBER, valeur brute gardée", () => {
+    // À toi : vérifie isValid, errorCode et e164
+    const r = validateInitialValue(parseInitialValue("abc", countries));
+    expect(r?.isValid).toBe(false);
+    expect(r?.errorCode).toBe("NOT_A_NUMBER");
+    expect(r?.e164).toBe("abc");
+  });
+
+  test("numéro lisible mais trop court \"06 12\" → invalide", () => {
+    // À toi : vérifie seulement isValid
+    const r = validateInitialValue(parseInitialValue("06 12", countries));
+    expect(r?.isValid).toBe(false);
+  });
+});
+// ─────────────────────────────────────────────────────────────────────────────
+// displayInitialValue : texte affiché dans le champ pour la valeur chargée
+// ─────────────────────────────────────────────────────────────────────────────
+describe("displayInitialValue", () => {
+  test("base vide → champ vide", () => {
+    const r = displayInitialValue(parseInitialValue("", countries));
+    expect(r).toBe("");
+  });
+
+  test("valeur illisible \"abc\" → affichée telle quelle", () => {
+    const r = displayInitialValue(parseInitialValue("abc", countries));
+    expect(r).toBe("abc");
+  });
+
+  test("numéro sans + \"0612345678\" → mis en forme, sans le 0", () => {
+    const r = displayInitialValue(parseInitialValue("0612345678", countries));
+    expect(r).toBe("6 12 34 56 78");
   });
 });

@@ -209,6 +209,49 @@ export const parseInitialValue = (value: string, countryList: Country[]): Initia
 };
 
 /**
+ * Valide la valeur chargée depuis la base (à l'ouverture de la fiche).
+ * Ne fait qu'un calcul : n'envoie rien à Dynamics.
+ */
+export const validateInitialValue = (init: InitialValue): ValidationResult | null => {
+  // Cas 1 : base vide
+  if (!init.rawValue){
+    return null;
+  }
+  // Cas 2 : valeur illisible
+  if (!init.isReadable){
+    const code = init.errorCode ?? 'INVALID';
+    return {
+      isValid: false,
+      formattedNational: init.rawValue,
+      formattedInternational: init.rawValue,
+      e164: init.rawValue,
+      errorCode: code,
+      errorMessage: englishMessage(code, init.country.name),
+    };
+  }
+
+  // Cas 3 : valeur lisible
+  return validatePhone(init.localNumber, init.country.dialCode, init.country.iso2, init.country.name);
+};
+
+/**
+ * Texte à afficher dans le champ (à droite de l'indicatif) pour la valeur chargée.
+ * Ex. "+33686497704" → "6 86 49 77 04" ; "abc" → "abc" (gardé tel quel).
+ */
+export const displayInitialValue = (init: InitialValue): string => {
+  // Cas 1 : base vide
+  if (!init.rawValue){
+    return "";
+  }
+  // Cas 2 : valeur illisible → on montre ce qu'il y a en base
+  if (!init.isReadable){
+    return init.rawValue;
+  }
+  // Cas 3 : valeur lisible → numéro mis en forme
+  return formatForDisplay(init.e164, init.country.dialCode) || init.localNumber;
+};
+
+/**
  * Numéro à afficher à droite de l'indicatif, sans préfixe national.
  * Ex. "+33686497704" avec "+33" → "6 86 49 77 04".
  * La mise en forme vient de libphonenumber (format international, pays par pays).
