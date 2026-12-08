@@ -344,9 +344,6 @@ const MobileInput: React.FC<MobileInputProps> = ({
           ⚠ {t(ERROR_KEYS[validationResult.errorCode], nameOf(selectedCountry))}
         </div>
       )}
-      {isTouched && validationResult?.isValid && (
-        <div className="phone-valid-message" role="status">✅</div>
-      )}
     </div>
   );
 };
