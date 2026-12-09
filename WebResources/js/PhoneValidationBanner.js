@@ -10,6 +10,35 @@ TDV.PhoneValidationBanner = (function () {
 
   var DEFAULT_COUNTRY = "FR";   // comme le PCF : numéro sans "+" → lu comme français
 
+    var RESX_NAME = "tran_/strings/PhoneValidation";   // nom du .resx, sans langue ni extension
+
+  // Textes anglais de secours (si la clé manque dans le .resx de l'utilisateur)
+  var DEFAULT_TEXTS = {
+    PhoneBanner_Invalid: "The phone number in field {0} is invalid."
+  };
+
+  /** Remplace {0}, {1}… par les arguments. */
+  function fillPlaceholders(text, args) {
+    return text.replace(/\{(\d+)\}/g, function (match, i) {
+      return args[i] !== undefined ? args[i] : match;
+    });
+  }
+
+  /** Texte traduit dans la langue de l'utilisateur (avec secours en anglais). */
+  function translate(key, args) {
+    var text;
+    try {
+      text = Xrm.Utility.getResourceString(RESX_NAME, key);
+    } catch (e) {
+      console.warn("RESX " + RESX_NAME + " introuvable : " + (e && e.message ? e.message : e));
+      text = null;   // Xrm indisponible ou erreur → on prendra le secours
+    }
+    if (!text || text === key) {
+      text = DEFAULT_TEXTS[key];
+    }
+    return fillPlaceholders(text, args || []);
+  }
+
   /** true si le numéro est valide (même règle que le PCF). */
   function isPhoneValid(value) {
     try {
@@ -25,7 +54,7 @@ TDV.PhoneValidationBanner = (function () {
 
   /** Vérifie un champ et affiche / retire son bandeau. */
     function checkPhoneField(formContext, fieldName) {
-    var bannerId = "tdv_phone_" + fieldName;
+    var bannerId = "tran_phone_" + fieldName;
     var value = formContext.getAttribute(fieldName).getValue();
 
     // Cas 1 : champ vide → pas de bandeau
@@ -43,7 +72,7 @@ TDV.PhoneValidationBanner = (function () {
     // Cas 3 : numéro invalide → bandeau WARNING avec le libellé du champ
     var label = formContext.getControl(fieldName).getLabel();
     formContext.ui.setFormNotification(
-      "The phone number in field " + label + " seems invalid.",
+      translate("PhoneBanner_Invalid", [label]),
       "WARNING",
       bannerId
     );

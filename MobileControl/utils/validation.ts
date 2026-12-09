@@ -6,7 +6,7 @@ import {
   isSupportedCountry,
   validatePhoneNumberLength,
   CountryCode,
-} from 'libphonenumber-js';
+} from 'libphonenumber-js/max';
 import examples from 'libphonenumber-js/examples.mobile.json';
 import { Country } from './countries';
 import { DEFAULT_STRINGS, fillPlaceholders } from './strings';
