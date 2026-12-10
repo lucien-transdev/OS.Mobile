@@ -195,12 +195,19 @@ const MobileInput: React.FC<MobileInputProps> = ({
     setIsDropdownOpen(false);
     setSearchQuery('');
     debouncedValidate.cancel();
+
     const raw = localNumber.replace(/\D/g, '');
-    if (isTouched && raw) {
+    if (raw) {
+      setIsTouched(true);
       const result = validatePhone(raw, country.dialCode, country.iso2, country.name);
       setValidationResult(result);
       onValidationChange?.(result.isValid, result.errorMessage);
-      emit(result.e164 || country.dialCode + raw);
+
+      // On n'envoie que si la valeur a vraiment changé
+      const newValue = result.e164 || country.dialCode + raw;
+      if (newValue !== lastExternalValue.current) {
+        emit(newValue);
+      }
     }
   };
 
@@ -329,6 +336,7 @@ const MobileInput: React.FC<MobileInputProps> = ({
           type="tel"
           className="phone-number-input"
           value={localNumber}
+          placeholder={disabled ? '' : t('PhoneInput_Placeholder')}
           disabled={disabled}
           onChange={handleNumberChange}
           onFocus={handleFocus}

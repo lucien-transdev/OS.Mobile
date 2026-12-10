@@ -27,6 +27,16 @@ export const countries: Country[] = [
   { name: "Colombia",                    iso2: "CO", dialCode: "+57",   flag: "🇨🇴" },
   { name: "Brazil",                      iso2: "BR", dialCode: "+55",   flag: "🇧🇷" },
   { name: "Ecuador",                     iso2: "EC", dialCode: "+593",  flag: "🇪🇨" },
+  // ── Territoires français, Hong Kong et Macao ──────────────────────────────
+  { name: "Réunion",          iso2: "RE", dialCode: "+262", flag: "🇷🇪" },
+  { name: "Mayotte",          iso2: "YT", dialCode: "+262", flag: "🇾🇹" },
+  { name: "Guadeloupe",       iso2: "GP", dialCode: "+590", flag: "🇬🇵" },
+  { name: "Martinique",       iso2: "MQ", dialCode: "+596", flag: "🇲🇶" },
+  { name: "French Guiana",    iso2: "GF", dialCode: "+594", flag: "🇬🇫" },
+  { name: "New Caledonia",    iso2: "NC", dialCode: "+687", flag: "🇳🇨" },
+  { name: "French Polynesia", iso2: "PF", dialCode: "+689", flag: "🇵🇫" },
+  { name: "Hong Kong",        iso2: "HK", dialCode: "+852", flag: "🇭🇰" },
+  { name: "Macao",            iso2: "MO", dialCode: "+853", flag: "🇲🇴" },
   // ── Reste du monde (A–Z) ──────────────────────────────────────────────────
   { name: "Afghanistan",                 iso2: "AF", dialCode: "+93",   flag: "🇦🇫" },
   { name: "Albania",                     iso2: "AL", dialCode: "+355",  flag: "🇦🇱" },

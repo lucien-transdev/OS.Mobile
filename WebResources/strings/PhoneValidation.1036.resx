@@ -14,7 +14,22 @@
   </resheader>
 
   <data name="PhoneBanner_Invalid" xml:space="preserve">
-    <value>Le numéro de téléphone du champ {0} est invalide.</value>
+    <value>{0} : le numéro n'est pas valide pour le pays sélectionné ({1}).</value>
   </data>
+  <data name="PhoneBanner_InvalidNoReason" xml:space="preserve">
+    <value>{0} : le numéro n'est pas valide pour le pays sélectionné.</value>
+  </data>
+  <data name="PhoneBanner_NoCountry" xml:space="preserve">
+    <value>{0} : aucun pays trouvé pour ce numéro.</value>
+  </data>
+  <data name="Reason_TooLong" xml:space="preserve">
+    <value>trop long</value>
+  </data>
+  <data name="Reason_TooShort" xml:space="preserve">
+    <value>trop court</value>
+  </data>
+  <data name="Reason_NotANumber" xml:space="preserve">
+    <value>caractères non valides</value>
+  </data>>
 
 </root>

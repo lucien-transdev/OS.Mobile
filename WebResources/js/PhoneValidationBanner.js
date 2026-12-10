@@ -3,18 +3,30 @@
  * quand un numéro de téléphone est invalide. Ne bloque JAMAIS l'enregistrement.
  * Nécessite libphonenumber.min.js chargé AVANT ce script (objet global "libphonenumber").
  */
-var TDV = window.TDV || {};
+var tran = window.tran || {};
 
-TDV.PhoneValidationBanner = (function () {
+tran.PhoneValidationBanner = (function () {
   "use strict";
 
   var DEFAULT_COUNTRY = "FR";   // comme le PCF : numéro sans "+" → lu comme français
 
-    var RESX_NAME = "tran_/strings/PhoneValidation";   // nom du .resx, sans langue ni extension
+  var RESX_NAME = "tran_/strings/PhoneValidation";   // nom du .resx, sans langue ni extension
 
   // Textes anglais de secours (si la clé manque dans le .resx de l'utilisateur)
   var DEFAULT_TEXTS = {
-    PhoneBanner_Invalid: "The phone number in field {0} is invalid."
+    PhoneBanner_Invalid: "{0}: the number is not valid for the selected country ({1}).",
+    PhoneBanner_InvalidNoReason: "{0}: the number is not valid for the selected country.",
+    PhoneBanner_NoCountry: "{0}: no country found for this number.",
+    Reason_TooLong: "too long",
+    Reason_TooShort: "too short",
+    Reason_NotANumber: "invalid characters"
+  };
+
+  // Code d'erreur → clé de la raison dans le .resx
+  var REASON_KEYS = {
+    TOO_LONG: "Reason_TooLong",
+    TOO_SHORT: "Reason_TooShort",
+    NOT_A_NUMBER: "Reason_NotANumber"
   };
 
   /** Remplace {0}, {1}… par les arguments. */
@@ -39,17 +51,30 @@ TDV.PhoneValidationBanner = (function () {
     return fillPlaceholders(text, args || []);
   }
 
-  /** true si le numéro est valide (même règle que le PCF). */
-  function isPhoneValid(value) {
+  /** Renvoie null si le numéro est valide, sinon un code d'erreur. */
+  function getPhoneError(value) {
     try {
       var text = value.trim();
       var parsed = text.startsWith("+")
         ? libphonenumber.parsePhoneNumberWithError(text)
         : libphonenumber.parsePhoneNumberWithError(text, DEFAULT_COUNTRY);
-      return parsed.isValid();
+      if (parsed.isValid()) return null;
+      return libphonenumber.validatePhoneNumberLength(parsed.number) || "INVALID";
     } catch (e) {
-      return false;   // illisible ("abc", indicatif inconnu…) → invalide
+      return e.message;   // "NOT_A_NUMBER", "INVALID_COUNTRY"…
     }
+  }
+
+  /** Construit le texte du bandeau à partir du code d'erreur. */
+  function getBannerText(label, errorCode) {
+    if (errorCode === "INVALID_COUNTRY") {
+      return translate("PhoneBanner_NoCountry", [label]);
+    }
+    var reasonKey = REASON_KEYS[errorCode];
+    if (!reasonKey) {
+      return translate("PhoneBanner_InvalidNoReason", [label]);
+    }
+    return translate("PhoneBanner_Invalid", [label, translate(reasonKey)]);
   }
 
   /** Vérifie un champ et affiche / retire son bandeau. */
@@ -64,15 +89,16 @@ TDV.PhoneValidationBanner = (function () {
     }
 
     // Cas 2 : numéro valide → pas de bandeau
-    if (isPhoneValid(value)) {
+    var errorCode = getPhoneError(value);
+    if (!errorCode) {
       formContext.ui.clearFormNotification(bannerId);
       return;
     }
 
-    // Cas 3 : numéro invalide → bandeau WARNING avec le libellé du champ
+    // Cas 3 : numéro invalide → bandeau WARNING avec le libellé et la raison
     var label = formContext.getControl(fieldName).getLabel();
     formContext.ui.setFormNotification(
-      translate("PhoneBanner_Invalid", [label]),
+      getBannerText(label, errorCode),
       "WARNING",
       bannerId
     );
